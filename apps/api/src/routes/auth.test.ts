@@ -1,6 +1,6 @@
 import express from 'express';
 import { afterEach, expect, it } from 'vitest';
-import { authRouter } from './auth.js';
+import { authRouter, withDbRetry } from './auth.js';
 
 const previousMysqlUrl = process.env.MYSQL_URL;
 const previousAdminEmail = process.env.ERP_ADMIN_EMAIL;
@@ -75,4 +75,23 @@ it('accepts a normalized username without changing legacy email login', async ()
     }
     expect(seen).toEqual(['lqh', 'person@example.com']);
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+});
+
+it('retries a dropped pooled database connection once', async () => {
+  let calls = 0;
+  const result = await withDbRetry(async () => { calls += 1; if (calls === 1) throw new Error('Connection lost: The server closed the connection.'); return 'ok'; });
+  expect(result).toBe('ok');
+  expect(calls).toBe(2);
+});
+
+it('does not retry a real query error', async () => {
+  let calls = 0;
+  await expect(withDbRetry(async () => { calls += 1; throw new Error('Failed query: Unknown column'); })).rejects.toThrow('Unknown column');
+  expect(calls).toBe(1);
+});
+
+it('gives up after one retry', async () => {
+  let calls = 0;
+  await expect(withDbRetry(async () => { calls += 1; throw new Error('ECONNRESET'); })).rejects.toThrow('ECONNRESET');
+  expect(calls).toBe(2);
 });

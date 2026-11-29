@@ -31,12 +31,23 @@ export function requestSession(req: Request, allowQueryToken = true) {
 }
 export interface AuthUser { id: string; tenantId: string; role: 'admin' | 'member'; passwordHash: string; }
 export type UserFinder = (email: string, tenantId: string) => Promise<AuthUser | undefined>;
+// A pooled connection to a remote MySQL can be dropped between requests (idle timeout, NAT).
+// Retrying once keeps a transient network error from surfacing as a rejected password.
+const TRANSIENT_DB_ERROR = /ECONNRESET|PROTOCOL_CONNECTION_LOST|ETIMEDOUT|ECONNREFUSED|ER_CON_COUNT_ERROR|Connection lost|Cannot enqueue/i;
+export async function withDbRetry<T>(run: () => Promise<T>): Promise<T> {
+  try { return await run(); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : String(error ?? '');
+    if (!TRANSIENT_DB_ERROR.test(message)) throw error;
+    return run();
+  }
+}
 export function mysqlUserFinder(): UserFinder {
   return async (identifier, tenantId) => {
     const { db, pool } = createDb();
     try {
       const column = identifier.includes('@') ? users.email : users.username;
-      const [row] = await db.select().from(users).where(and(eq(column, identifier), eq(users.tenantId, tenantId))).limit(1);
+      const [row] = await withDbRetry(() => db.select().from(users).where(and(eq(column, identifier), eq(users.tenantId, tenantId))).limit(1));
       return row && (row.role === 'admin' || row.role === 'member')
         ? { id: row.id, tenantId: row.tenantId, role: row.role, passwordHash: row.passwordHash } : undefined;
     } finally { await pool.end(); }
