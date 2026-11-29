@@ -138,8 +138,10 @@ export function createApp(options: AppOptions = {}): Express {
   app.use('/api', process.env.MYSQL_URL ? mysqlStoresRouter() : storeManagementRouter());
   const errors: ErrorRequestHandler = (error, _req, res, _next) => {
     const rawMessage = error instanceof Error ? error.message : 'Internal Server Error';
+    // Log the underlying cause with the id the client sees, so a reported id can be traced.
+    console.error(`[${res.locals.requestId}] ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
     const message = /Failed query:|ER_[A-Z_]+|Incorrect .* value for column/i.test(rawMessage)
-      ? `数据库保存失败，草稿未完成更新，请重试。问题编号：${res.locals.requestId}`
+      ? `数据库暂时无法完成本次操作，请重试。问题编号：${res.locals.requestId}`
       : rawMessage;
     return res.status(error instanceof CommerceUnavailableError ? 503 : 500).json({ requestId: res.locals.requestId, data: null, error: { message } });
   };

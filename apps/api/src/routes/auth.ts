@@ -68,7 +68,7 @@ export function authRouter(findUser?: UserFinder): Router {
     if (!process.env.MYSQL_URL) memorySessions.set(session.id, { tenantId: user.tenantId, userId: user.id, role: user.role, expiresAt: session.expiresAt });
     if (process.env.MYSQL_URL) {
       const { db, pool } = createDb();
-      try { await db.insert(sessions).values({ id: session.id, tenantId: user.tenantId, userId: user.id, expiresAt: session.expiresAt, createdAt: new Date() }); } finally { await pool.end(); }
+      try { await withDbRetry(() => db.insert(sessions).values({ id: session.id, tenantId: user.tenantId, userId: user.id, expiresAt: session.expiresAt, createdAt: new Date() })); } finally { await pool.end(); }
     }
     res.setHeader('Set-Cookie', sessionCookie(session));
     return res.json({ requestId: res.locals.requestId, data: { userId: user.id, role: user.role, token: session.id }, error: null });

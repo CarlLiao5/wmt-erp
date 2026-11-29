@@ -14,8 +14,7 @@ it('does not blame the password when the server or proxy failed', () => {
 });
 
 it('shows the server message for server errors when one is given', () => {
-  expect(loginErrorMessage(500, '数据库保存失败')).toContain('数据库保存失败');
-  expect(loginErrorMessage(500, '数据库保存失败')).toContain('服务器暂时不可用');
+  expect(loginErrorMessage(500, '数据库暂时无法完成本次操作，请重试。问题编号：abc')).toBe('数据库暂时无法完成本次操作，请重试。问题编号：abc');
   expect(loginErrorMessage(500, '   ')).toBe('服务器暂时不可用，请稍后重试');
 });
 
