@@ -1,5 +1,3 @@
-import { feature as topoFeature } from 'topojson-client';
-import stateTopology from 'us-atlas/states-albers-10m.json';
 
 type ClimatePeriod = '8-14-day' | 'monthly' | 'seasonal';
 type ClimateBand = { aboveNormal?:number|null; nearNormal?:number|null; belowNormal?:number|null };
@@ -14,14 +12,21 @@ const fmtTemperature=(v:unknown,unit?:string|null)=>{const n=temperatureCelsius(
 const fipsToState:Record<string,string>={'01':'AL','02':'AK','04':'AZ','05':'AR','06':'CA','08':'CO','09':'CT','10':'DE','11':'DC','12':'FL','13':'GA','15':'HI','16':'ID','17':'IL','18':'IN','19':'IA','20':'KS','21':'KY','22':'LA','23':'ME','24':'MD','25':'MA','26':'MI','27':'MN','28':'MS','29':'MO','30':'MT','31':'NE','32':'NV','33':'NH','34':'NJ','35':'NM','36':'NY','37':'NC','38':'ND','39':'OH','40':'OK','41':'OR','42':'PA','44':'RI','45':'SC','46':'SD','47':'TN','48':'TX','49':'UT','50':'VT','51':'VA','53':'WA','54':'WV','55':'WI','56':'WY'};
 type Geometry={id?:string|number;geometry:{type:string;coordinates:any};properties?:Record<string,unknown>};
 function coordinates(value:any,out:number[][]=[]):number[][]{if(Array.isArray(value)&&typeof value[0]==='number'&&typeof value[1]==='number')out.push(value as number[]);else if(Array.isArray(value))for(const child of value)coordinates(child,out);return out;}
-const stateFeatures=()=>{const topology=stateTopology as any;return (topoFeature(topology,topology.objects.states) as {features:Geometry[]}).features.filter(f=>fipsToState[String(f.id??'').padStart(2,'0')]&&!['AK','HI'].includes(fipsToState[String(f.id??'').padStart(2,'0')]!));};
-const geometries=stateFeatures();
-const mapPoints=geometries.flatMap(f=>coordinates(f.geometry.coordinates));
-const mapBounds={minX:Math.min(...mapPoints.map(p=>p[0]!)),maxX:Math.max(...mapPoints.map(p=>p[0]!)),minY:Math.min(...mapPoints.map(p=>p[1]!)),maxY:Math.max(...mapPoints.map(p=>p[1]!))};
-const mapScale=Math.min(960/(mapBounds.maxX-mapBounds.minX),560/(mapBounds.maxY-mapBounds.minY));
-function project([x,y]:number[]){return [(x-mapBounds.minX)*mapScale+(960-(mapBounds.maxX-mapBounds.minX)*mapScale)/2,(y-mapBounds.minY)*mapScale+(560-(mapBounds.maxY-mapBounds.minY)*mapScale)/2];}
 function ringsFor(feature:Geometry):number[][][][]{const c=feature.geometry.coordinates;return feature.geometry.type==='Polygon'?[c]:feature.geometry.type==='MultiPolygon'?c:[];}
-function pathFor(feature:Geometry):string{return ringsFor(feature).map(poly=>poly.map(ring=>ring.map((pt,i)=>{const [x,y]=project(pt);return `${i?'L':'M'}${x.toFixed(1)},${y.toFixed(1)}`;}).join('')+'Z').join('')).join('');}
+let mapDataCache:{geometries:Geometry[];pathFor:(f:Geometry)=>string}|null=null;
+async function loadMapData(){
+  if(mapDataCache)return mapDataCache;
+  const [{feature:topoFeature},{default:stateTopology}]=await Promise.all([import('topojson-client'),import('us-atlas/states-albers-10m.json')]);
+  const topology=stateTopology as any;
+  const geometries=(topoFeature(topology,topology.objects.states) as {features:Geometry[]}).features.filter(f=>fipsToState[String(f.id??'').padStart(2,'0')]&&!['AK','HI'].includes(fipsToState[String(f.id??'').padStart(2,'0')]!));
+  const mapPoints=geometries.flatMap(f=>coordinates(f.geometry.coordinates));
+  const mapBounds={minX:Math.min(...mapPoints.map(p=>p[0]!)),maxX:Math.max(...mapPoints.map(p=>p[0]!)),minY:Math.min(...mapPoints.map(p=>p[1]!)),maxY:Math.max(...mapPoints.map(p=>p[1]!))};
+  const mapScale=Math.min(960/(mapBounds.maxX-mapBounds.minX),560/(mapBounds.maxY-mapBounds.minY));
+  function project([x,y]:number[]){return [(x-mapBounds.minX)*mapScale+(960-(mapBounds.maxX-mapBounds.minX)*mapScale)/2,(y-mapBounds.minY)*mapScale+(560-(mapBounds.maxY-mapBounds.minY)*mapScale)/2];}
+  function pathFor(feature:Geometry):string{return ringsFor(feature).map(poly=>poly.map(ring=>ring.map((pt,i)=>{const [x,y]=project(pt);return `${i?'L':'M'}${x.toFixed(1)},${y.toFixed(1)}`;}).join('')+'Z').join('')).join('');}
+  mapDataCache={geometries,pathFor};
+  return mapDataCache;
+}
 const climatePeriods:Array<{value:ClimatePeriod;label:string}>=[{value:'8-14-day',label:'8–14 天'},{value:'monthly',label:'月度'},{value:'seasonal',label:'季节'}];
 const climateSummary=(s:Partial<WeatherState>)=>s.climate?.[0];
 function climateChoice(bands?:ClimateBand):{label:string;value:number;band:'aboveNormal'|'nearNormal'|'belowNormal'}|null{if(!bands)return null;const entries:[keyof ClimateBand,string,ClimateChoiceBand][]=[['aboveNormal','高于常年','aboveNormal'],['nearNormal','接近常年','nearNormal'],['belowNormal','低于常年','belowNormal']];const found=entries.flatMap(([key,label,band])=>bands[key]==null?[]:[{label,value:Number(bands[key]),band}]).sort((a,b)=>b.value-a.value);return found[0]??null;}
@@ -38,6 +43,7 @@ function chart(rows:ForecastRow[],timeZone:string):string {const points=rows.fla
 function dailyForecastMarkup(days:DailyForecast[],timeZone:string):string{if(!days.length)return '<div class="weather-empty">暂无未来 7 天逐小时预报</div>';const today=localDateKey(new Date(),timeZone);return `<div class="weather-forecast-list">${days.map(day=>`<div class="weather-forecast-day"><div class="weather-forecast-date"><strong>${day.key===today?'今天':dateLabel(day.key,timeZone)}</strong><span>${esc(day.condition)}</span></div><div class="weather-forecast-temps"><span>高 ${fmtTemperature(day.high)}</span><span>低 ${fmtTemperature(day.low)}</span></div><div class="weather-forecast-meta"><span>均 ${fmtTemperature(day.mean)}</span><span>降水 ${day.precipitation==null?'—':fmt(day.precipitation,'%')}</span></div></div>`).join('')}</div>`;}
 
 export async function renderWeatherPage(main:HTMLElement):Promise<void>{
+ const {geometries,pathFor}=await loadMapData();
  const mapPaths=geometries.map(f=>{const code=fipsToState[String(f.id??'').padStart(2,'0')]!;return `<path class="weather-map-state" data-state-code="${code}" d="${pathFor(f)}" tabindex="0" role="button" aria-label="${code}" fill="#edf1f3"/>`;}).join('');
  main.innerHTML=`<header><div><p class="eyebrow">美国本土 48 州 · NWS 实况 / NOAA CPC 气候展望</p><h1>天气与气候</h1><p class="muted">点击州查看预报。CPC 展望取自州代表城市所在区域，显示该区域最可能类别及概率。</p></div><button class="secondary" data-weather-refresh>同步天气与气候</button></header><section class="panel weather-toolbar"><label>搜索州名或代码<input data-weather-search placeholder="例如 California / CA"/></label><label>地图图层<select data-weather-layer><option value="temperature">当前温度</option><option value="climate">气候展望</option></select></label><label>气候周期<select data-weather-period><option value="8-14-day">未来 8–14 天</option><option value="monthly">月度展望</option><option value="seasonal">季节展望</option></select></label><span class="weather-data-note" data-weather-count>读取中…</span></section><section class="panel weather-hazard-summary" data-weather-hazard-summary><div class="weather-section-heading"><div><p class="eyebrow">NWS ALERTS</p><h3>灾害概览</h3></div><span>读取中…</span></div></section><div class="weather-layout"><section class="panel weather-map-panel"><div class="panel-head"><div><h2 data-weather-map-title>各州当前气温</h2><span class="muted" data-weather-map-subtitle>最近 NWS 观测 · 摄氏度</span></div><span class="weather-map-source">NOAA</span></div><div class="weather-map-wrap"><svg class="weather-us-map" viewBox="0 0 960 560" role="group" aria-label="美国本土 48 州天气地图" data-weather-map>${mapPaths}</svg><div class="weather-tooltip" data-weather-tooltip role="status" hidden></div></div><div class="weather-map-legend" data-weather-legend></div><div class="weather-map-footnote">概率类别由 CPC 区域展望直接提供；未提供的其他类别概率不作推算。</div></section><section class="panel weather-detail" data-weather-detail><div class="weather-empty">选择一个州查看详情</div></section></div>`;
  const detail=main.querySelector<HTMLElement>('[data-weather-detail]')!,count=main.querySelector<HTMLElement>('[data-weather-count]')!,hazardSummary=main.querySelector<HTMLElement>('[data-weather-hazard-summary]')!,map=main.querySelector<SVGSVGElement>('[data-weather-map]')!,tooltip=main.querySelector<HTMLElement>('[data-weather-tooltip]')!;let states:WeatherState[]=[];let selected='';const syncTriggered=new Set<ClimatePeriod>();let syncInFlight=false;let debounce:ReturnType<typeof setTimeout>|undefined;let syncPolls=0;
