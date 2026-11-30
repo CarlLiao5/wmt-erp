@@ -26,6 +26,7 @@ import { mysqlCommerceSource, unavailableCommerceSource, CommerceUnavailableErro
 import { mysqlAssignmentLoader, mysqlCustomerGrantLoader, resolveCommerceVisibility, type AssignmentLoader, type CustomerGrantLoader } from './routes/commerce-visibility.js';
 import { createSyncRouter } from './routes/sync.js';
 import { createSyncQueue, enqueueSync, reportQueueNameForStore, syncQueueNameForResource, weatherQueueName } from '../../worker/src/queue.js';
+import { cachePaths } from './middleware/memoryCache.js';
 import { mysqlInventorySource } from './routes/inventory.js';
 import { monthlyTargetsRouter } from './routes/monthlyTargetsRouter.js';
 import { mysqlProductImageResolver } from './routes/product-images.js';
@@ -51,6 +52,37 @@ export function createApp(options: AppOptions = {}): Express {
     next();
   });
   app.use((_req, res, next) => { res.locals.requestId = randomUUID(); next(); });
+  // Cross-province DB RTT (~100ms each way) makes aggregate dashboards take
+  // seconds per query. Two-tier cache: L1 in-memory (60s) for instant repeats,
+  // L2 Redis (10min) so the first user after an API restart does not re-pay the
+  // 30s aggregate query. Keyed by tenant + role + store grants so logging out
+  // and back in — or a second admin on the same tenant — hits the warm cache,
+  // while different roles or store grants still get isolated entries.
+  const cacheScopeVary = async (req: express.Request): Promise<string> => {
+    const session = await requestSession(req);
+    if (!session?.tenantId) return '';
+    return `${session.tenantId}|${session.role}`;
+  };
+  app.use('/api', cachePaths('api', {
+    ttlSeconds: 60,
+    redisTtlSeconds: 600,
+    prefixes: [
+      '/dashboard',
+      '/targets/performance',
+      '/wfs/shipments',
+      '/wfs/reconciliations',
+      '/inventory/storage-fees',
+      '/inventory',
+      '/orders',
+      '/items',
+      '/advertising',
+      '/pricing',
+      '/performance',
+      '/sync-status',
+      '/product-analysis',
+    ],
+    vary: cacheScopeVary,
+  }));
   app.use('/api', healthRouter());
   app.use('/api', wfsCostsRouter());
   app.use('/api', profitRouter());

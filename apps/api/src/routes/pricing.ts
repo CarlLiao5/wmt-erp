@@ -37,13 +37,17 @@ export function pricingRouter(options: PricingListOptions = {}): Router {
       // view=summary: each SKU is merged per SQL already, just paginate and fetch images for the page.
       const summary = req.query.view === 'summary';
       const lastSynced = (list: any[]) => list.length ? list.reduce((max: string | Date, row: any) => new Date(row.receivedAt ?? row.effectiveAt ?? Date.now()) > new Date(max) ? row.receivedAt ?? row.effectiveAt ?? Date.now() : max, list[0].receivedAt ?? list[0].effectiveAt ?? Date.now()) : null;
-      const paged = summary ? paginatePricing(filterAndSortPricing(typedRows, queryFlag(req, 'promotion'), queryFlag(req, 'strikethrough')), req.query.page, req.query.pageSize) : undefined;
-      const sourceRows = paged ? paged.rows as any[] : typedRows;
+      // Both paths must paginate. The non-summary path reads 30 days of raw
+      // price_snapshots history (14969 rows / ~11MB observed), and serialising
+      // all of it in one response drove the API into its cgroup memory limit.
+      const paged = summary
+        ? paginatePricing(filterAndSortPricing(typedRows, queryFlag(req, 'promotion'), queryFlag(req, 'strikethrough')), req.query.page, req.query.pageSize)
+        : paginatePricing(typedRows, req.query.page, req.query.pageSize);
+      const sourceRows = paged.rows as any[];
       const imageProducts = [...new Map(sourceRows.map((row) => { const store = String(row.storeId ?? ''); const sku = String(row.sku ?? ''); return [`${store}:${sku.trim().toLocaleUpperCase('en-US')}`, { storeId: store, sku }]; })).values()];
       const images = options.productImages ? await options.productImages(session.tenantId, imageProducts) : new Map<string, string>();
       const rowsWithImages = sourceRows.map((row) => ({ ...row, imageUrl: images.get(`${row.storeId}:${String(row.sku ?? '').trim().toLocaleUpperCase('en-US')}`) ?? row.imageUrl }));
-      if (paged) return res.json({ requestId: res.locals.requestId, data: { rows: rowsWithImages, page: paged.page, pageSize: paged.pageSize, pages: paged.pages, total: paged.total, dataAvailable: paged.total > 0, source: 'walmart', lastSyncedAt: lastSynced(typedRows) }, error: null });
-      return res.json({ requestId: res.locals.requestId, data: { rows: rowsWithImages, dataAvailable: rowsWithImages.length > 0, source: 'walmart', lastSyncedAt: lastSynced(rowsWithImages) }, error: null });
+      return res.json({ requestId: res.locals.requestId, data: { rows: rowsWithImages, page: paged.page, pageSize: paged.pageSize, pages: paged.pages, total: paged.total, dataAvailable: paged.total > 0, source: 'walmart', lastSyncedAt: lastSynced(typedRows) }, error: null });
     } catch (e) { return next(e); }
   });
   return r;
