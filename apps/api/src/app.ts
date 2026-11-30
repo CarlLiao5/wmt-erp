@@ -41,7 +41,25 @@ function awaitableInventorySource() { return mysqlInventorySource(); }
 export interface AppOptions { commerce?: CommerceSource; findUser?: UserFinder; assignments?: AssignmentLoader; customerGrants?: CustomerGrantLoader; }
 export function createApp(options: AppOptions = {}): Express {
   const app = express();
-  app.use((req, res, next) => { res.setHeader('Access-Control-Allow-Origin', 'http://localhost:5173'); res.setHeader('Access-Control-Allow-Credentials', 'true'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization'); res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,OPTIONS'); if (req.method === 'OPTIONS') return res.sendStatus(204); next(); });
+  // CORS configuration: allow localhost in dev, production domain in prod
+  const allowedOrigins = process.env.NODE_ENV === 'production' ? [
+    'http://47.99.138.107',
+    'https://47.99.138.107',
+  ] : [
+    'http://localhost:5173',
+    'http://localhost:3000',
+  ];
+  app.use((req, res, next) => {
+    const origin = req.headers.origin as string | undefined;
+    if (origin && allowedOrigins.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+    }
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,OPTIONS');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+  });
   app.use(express.json());
   // Normalize the compatibility Bearer token into the session cookie expected
   // by legacy route handlers. The browser may have localStorage only after a
