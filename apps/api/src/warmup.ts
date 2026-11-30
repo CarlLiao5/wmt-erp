@@ -60,11 +60,32 @@ async function listStoreIds(port: number): Promise<string[]> {
   return (json.data ?? []).map((s) => s.id).filter((id): id is string => typeof id === 'string' && id.length > 0);
 }
 
+/**
+ * Poll server.address() until the port is bound, or timeout after 10s.
+ * Returns the bound port number, or null on timeout.
+ */
+function resolvePort(server: Server): Promise<number | null> {
+  return new Promise((resolve) => {
+    const fallback = Number(process.env.PORT ?? 3100);
+    let waited = 0;
+    const tick = () => {
+      const addr = server.address();
+      if (addr !== null && typeof addr === 'object') return resolve((addr as AddressInfo).port);
+      waited += 200;
+      if (waited >= 10000) return resolve(null);
+      setTimeout(tick, 200);
+    };
+    tick();
+  });
+}
+
 export function startWarmup(server: Server): void {
-  // Run detached from the listen callback so boot is never delayed.
+  // Run detached so boot is never delayed. The port may not be bound yet when
+  // this is called (listen() is non-blocking and address() is null until the
+  // listening callback fires), so poll for it before issuing any request.
   void (async () => {
-    const addr = server.address();
-    const port = typeof addr === 'object' && addr !== null ? (addr as AddressInfo).port : Number(process.env.PORT ?? 3000);
+    const port = await resolvePort(server);
+    if (!port) return void console.log('[warmup] could not resolve listen port, skipping cache warm');
     const now = new Date();
     const from = ymd(new Date(now.getTime() - 30 * 86400000));
     const to = ymd(now);
