@@ -64,32 +64,7 @@ export async function renderOrdersPage(main: HTMLElement, openDetail: (id: strin
     const key = params.toString();
     let cached = pageCache.get(key);
     if (!cached) main.querySelector<HTMLElement>('.order-results')!.innerHTML = '<div class="loading">正在加载订单…</div>';
-    if (!cached) {
-      const storeId = String(new FormData(form).get('storeId') || '').trim();
-      if (storeId) {
-        params.set('storeId', storeId);
-        const fetched = await fetch(`http://localhost:3000/api/orders?${params}`, { credentials: 'include' });
-        cached = { ok: fetched.ok, body: await fetched.json() };
-      } else {
-        const storesResp = await fetch(`http://localhost:3000/api/stores`, { credentials: 'include' });
-        const storesBody = await storesResp.json() as { data?: { stores?: Array<{ id: string }> } };
-        const stores = storesBody.data?.stores ?? [];
-        const allResults = await Promise.all(stores.map(async (store) => {
-          const storeParams = new URLSearchParams(params);
-          storeParams.set('storeId', store.id);
-          const resp = await fetch(`http://localhost:3000/api/orders?${storeParams}`, { credentials: 'include' });
-          return resp.json() as Promise<{ data?: { lines: OrderLine[]; salesBySku?: SkuSales[]; metrics?: { units: number | null; orders: number; revenue: number | null }; total: number; pageSize: number; dailyOrderTrend?: {date:string;count:number}[]; hourlyOrderTrend?: {hour:number;count:number}[]; chinaHourlyOrderTrend?: {hour:number;count:number}[]; regionDistribution?: {region:string;count:number}[] }; error?: { message: string } }>;
-        }));
-        const merged = { data: { lines: [] as OrderLine[], salesBySku: [] as SkuSales[], metrics: { units: null as number | null, orders: 0, revenue: null as number | null }, total: 0, pageSize: 20, dailyOrderTrend: [] as {date:string;count:number}[], hourlyOrderTrend: [] as {hour:number;count:number}[], chinaHourlyOrderTrend: [] as {hour:number;count:number}[], regionDistribution: [] as {region:string;count:number}[] } };
-        for (const result of allResults) {
-          if (result.data?.lines) merged.data.lines.push(...result.data.lines);
-          if (result.data?.salesBySku) merged.data.salesBySku.push(...result.data.salesBySku);
-          if (result.data?.total) merged.data.total += result.data.total;
-        }
-        cached = { ok: allResults.every(r => !r.error), body: merged };
-      }
-      pageCache.set(key, cached);
-    }
+    if (!cached) { const fetched = await fetch(`http://localhost:3000/api/orders?${params}`, { credentials: 'include' }); cached = { ok: fetched.ok, body: await fetched.json() }; pageCache.set(key, cached); }
     const response = cached;
     const body = response.body as { data?: { lines: OrderLine[]; salesBySku?: SkuSales[]; metrics?: { units: number | null; orders: number; revenue: number | null }; total: number; pageSize: number; dailyOrderTrend?: {date:string;count:number}[]; hourlyOrderTrend?: {hour:number;count:number}[]; chinaHourlyOrderTrend?: {hour:number;count:number}[]; regionDistribution?: {region:string;count:number}[] }; error?: { message: string } };
     const target = main.querySelector<HTMLElement>('.order-results')!;

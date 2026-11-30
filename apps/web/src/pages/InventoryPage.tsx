@@ -203,23 +203,10 @@ export async function renderInventoryPage(root: HTMLElement): Promise<void> {
   form.onsubmit = (event) => { event.preventDefault(); render(); }; root.querySelector<HTMLButtonElement>('[data-reset]')!.onclick = () => { form.reset(); riskFilter = ''; render(); }; root.querySelector<HTMLButtonElement>('[data-clear-risk]')!.onclick = () => { riskFilter = ''; render(); }; root.querySelectorAll<HTMLElement>('[data-risk-filter]').forEach((card) => { const activate = () => { riskFilter = card.dataset.riskFilter ?? ''; render(); }; card.addEventListener('click', activate); card.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activate(); } }); });
   const loadInventory = async () => {
   try {
-    const storeId = String(new FormData(form).get('storeId') || '').trim();
-    if (storeId) {
-      const response = await fetch(`http://localhost:3000/api/inventory?storeId=${encodeURIComponent(storeId)}`, { credentials: 'include' });
-      const body = await response.json() as { data?: { rows?: InventoryRow[] }; error?: { message?: string } };
-      if (!response.ok) throw new Error(body.error?.message ?? '库存读取失败');
-      allRows = body.data?.rows ?? [];
-    } else {
-      const storesResp = await fetch('http://localhost:3000/api/stores', { credentials: 'include' });
-      const storesBody = await storesResp.json() as { data?: { stores?: Array<{ id: string }> } };
-      const stores = storesBody.data?.stores ?? [];
-      const allResults = await Promise.all(stores.map(async (store) => {
-        const resp = await fetch(`http://localhost:3000/api/inventory?storeId=${encodeURIComponent(store.id)}`, { credentials: 'include' });
-        const body = await resp.json() as { data?: { rows?: InventoryRow[] }; error?: { message?: string } };
-        return body.data?.rows ?? [];
-      }));
-      allRows = allResults.flat();
-    }
+    const response = await fetch('http://localhost:3000/api/inventory', { credentials: 'include' });
+    const body = await response.json() as { data?: { rows?: InventoryRow[] }; error?: { message?: string } };
+    if (!response.ok) throw new Error(body.error?.message ?? '库存读取失败');
+    allRows = body.data?.rows ?? [];
     updateMetrics(allRows);
     render();
     void loadStorageFee();
