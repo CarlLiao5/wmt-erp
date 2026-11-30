@@ -5,7 +5,7 @@ export function retryDelay(attempt: number, retryAfter?: string | null, nextRepl
   const replenishMs = nextReplenishment ? (() => {
     const numeric = Number(nextReplenishment);
     if (Number.isFinite(numeric)) {
-      if (numeric > 1_000_000_000_000) return numeric - Date.now();
+      if (numeric > 1_000_000_000_000) return Math.min(numeric - Date.now(), 120_000);
       if (numeric > 1_000_000_000) return numeric * 1000 - Date.now();
       return numeric * 1000;
     }

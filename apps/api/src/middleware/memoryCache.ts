@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { createHash } from 'node:crypto';
-import Redis from 'ioredis';
+import { Redis } from 'ioredis';
 
 interface CacheEntry {
   body: unknown;
@@ -164,7 +164,7 @@ export function memoryCache(prefix: string, options: MemoryCacheOptions) {
     const originalJson = res.json.bind(res);
     const redis = getRedis();
     const work: Promise<void> = redis
-      ? redis.get(redisKey(key)).then((raw) => {
+      ? redis.get(redisKey(key)).then((raw: string | null) => {
           if (!raw) return;
           try {
             const parsed = JSON.parse(raw) as { body: unknown };
@@ -221,7 +221,7 @@ export function memoryCache(prefix: string, options: MemoryCacheOptions) {
 export function invalidateCache(prefix: string) {
   for (const key of store.keys()) if (key.startsWith(`${prefix}:`)) store.delete(key);
   const redis = getRedis();
-  if (redis) void redis.keys(`wmterp:cache:v1:${prefix}:*`).then((keys) => {
+  if (redis) void redis.keys(`wmterp:cache:v1:${prefix}:*`).then((keys: string[]) => {
     if (keys.length) void redis.del(...keys).catch(() => undefined);
   }).catch(() => undefined);
 }

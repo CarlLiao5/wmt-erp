@@ -92,7 +92,7 @@ export function startWarmup(server: Server): void {
     const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
     try {
       const token = await loginAdmin(port);
-      if (!token) return void console.log('[warmup] admin login failed, skipping cache warm');
+      if (!token) return void console.error('[warmup] admin login failed — cache will not be pre-warmed. Check ERP_ADMIN_EMAIL / ERP_ADMIN_PASSWORD env vars.');
       const stores = await listStoreIds(port);
       if (!stores.length) return void console.log('[warmup] no stores, skipping cache warm');
       const headers = { Authorization: `Bearer ${token}` };
