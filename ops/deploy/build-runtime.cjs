@@ -13,6 +13,6 @@ fs.writeFileSync(out+'/package.json',JSON.stringify({name:'wmterp-runtime',priva
  for(const [name,file] of [['api','apps/api/src/app.ts'],['worker','apps/worker/src/main.ts']]) {
  await esbuild.build({absWorkingDir:root,entryPoints:[file],outfile:out+'/'+name+'.mjs',bundle:true,platform:'node',format:'esm',target:'node22',external:Object.keys(dependencies),banner:{js:"import { createRequire as __createRequire } from 'node:module'; const require=__createRequire(import.meta.url);"},logLevel:'warning'});
  }
- fs.writeFileSync(out+'/server.mjs',"import {createApp} from './api.mjs';createApp().listen(Number(process.env.PORT||3100),'127.0.0.1',()=>console.log('ERP API ready'));\n");
+ fs.writeFileSync(out+'/server.mjs',"import {createApp,startWarmup} from './api.mjs';const server=createApp().listen(Number(process.env.PORT||3100),'127.0.0.1',()=>console.log('ERP API ready'));startWarmup(server);\n");
  console.log('Runtime bundles ready; external packages:',Object.keys(dependencies).length);
 })();

@@ -180,3 +180,7 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(errors);
   return app;
 }
+// Re-exported so the deploy-generated server entry (build-runtime.cjs writes
+// server.mjs importing createApp from api.mjs) can kick off the cache
+// self-warm after listen — the production entry never imports server.ts.
+export { startWarmup } from './warmup.js';
