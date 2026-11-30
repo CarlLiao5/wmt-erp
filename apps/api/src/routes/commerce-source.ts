@@ -87,8 +87,11 @@ function pacificReturnDate(alias = 'rr') {
 }
 function appendReturnFilters(filters: string[], params: unknown[], query: ReturnPageQuery) {
   if (query.storeId) { filters.push('rr.store_id = ?'); params.push(query.storeId); }
-  if (query.from) { filters.push(`${pacificReturnDate()} >= ?`); params.push(query.from); }
-  if (query.to) { filters.push(`${pacificReturnDate()} <= ?`); params.push(query.to); }
+  // Sargable pre-filter: UTC equivalent of the Pacific date window (±1 day slack).
+  // MySQL can use an index on returned_at for this; the CONVERT_TZ expression
+  // below then trims any false positives from the timezone boundary.
+  if (query.from) { filters.push("rr.returned_at >= DATE_SUB(?, INTERVAL 1 DAY)"); params.push(query.from); filters.push(`${pacificReturnDate()} >= ?`); params.push(query.from); }
+  if (query.to) { filters.push("rr.returned_at < DATE_ADD(?, INTERVAL 2 DAY)"); params.push(query.to); filters.push(`${pacificReturnDate()} <= ?`); params.push(query.to); }
   if (query.sku) { filters.push('rr.sku = ?'); params.push(query.sku); }
   if (query.itemId) { filters.push('rr.item_id = ?'); params.push(query.itemId); }
   if (query.orderNumber) { filters.push('rr.order_number LIKE ?'); params.push(`%${query.orderNumber}%`); }

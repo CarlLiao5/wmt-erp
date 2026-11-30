@@ -240,6 +240,7 @@ export function wfsRouter(
       const view=req.query.view==='summary'?'summary':undefined;
       const shipmentId=typeof req.query.shipmentId==='string'?req.query.shipmentId:undefined;
       if(shipmentId&&!storeId)return res.status(400).json({data:null,error:{message:'店铺不能为空'}});
+      if(kind==='reconciliations'&&!storeId&&(!from||!to))return res.status(400).json({requestId:res.locals.requestId,data:null,error:{message:'全部店铺对账查询须同时指定 from 和 to 日期范围'}});
       const rows=await list(kind,session.tenantId,storeId,from,to,view,shipmentId);
       return res.json({requestId:res.locals.requestId,data:{rows:filterVisibleWfsRows(rows,scope,kind)},error:null});
     } catch(e) { return next(e); }

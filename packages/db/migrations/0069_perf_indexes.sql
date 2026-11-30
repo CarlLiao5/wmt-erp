@@ -51,3 +51,20 @@ SET @sql := IF(@exists = 0,
   'SELECT ''index wfs_inventory_logs_tenant_time_idx already exists'''
 );
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- 4. return_records: cross-store date-range queries filter by
+--    pacificReturnDate() which wraps returned_at in CONVERT_TZ — not sargable.
+--    The new sargable pre-filter in appendReturnFilters uses a raw returned_at
+--    range; this index lets MySQL narrow the scan before evaluating the
+--    expensive timezone expression.
+SET @exists := (
+  SELECT COUNT(*) FROM information_schema.statistics
+  WHERE table_schema = DATABASE()
+    AND table_name = 'return_records'
+    AND index_name = 'return_records_returned_at_idx'
+);
+SET @sql := IF(@exists = 0,
+  'CREATE INDEX `return_records_returned_at_idx` ON `return_records` (`tenant_id`, `returned_at`)',
+  'SELECT ''index return_records_returned_at_idx already exists'''
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;

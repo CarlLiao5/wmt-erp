@@ -68,6 +68,8 @@ export function returnsRouter(input: ReturnsRouterOptions | (() => Promise<Retur
   r.get('/returns', async (req, res, next) => { try {
     const rangeError = dateRangeError(typeof req.query.from === 'string' ? req.query.from : undefined, typeof req.query.to === 'string' ? req.query.to : undefined);
     if (rangeError) return res.status(400).json({ requestId: res.locals.requestId, data: null, error: { message: rangeError } });
+    const { storeId: storeIdParam, from: fromParam, to: toParam } = sourceQuery(req);
+    if (!storeIdParam && (!fromParam || !toParam)) return res.status(400).json({ requestId: res.locals.requestId, data: null, error: { message: '全部店铺查询须同时指定 from 和 to 日期范围' } });
     const v = await options.visibility(req);
     if (!v?.tenantId) return res.status(401).json({ requestId: res.locals.requestId, data: null, error: { message: 'Authenticated visibility scope required' } });
     if (options.listPage) {
