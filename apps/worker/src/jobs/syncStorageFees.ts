@@ -107,9 +107,8 @@ export async function syncStorageFeesToDatabase(window: { tenantId: string; stor
           storeId: window.storeId,
           statementMonth,
           sourceId,
-          payload: structuredClone(page.data),
           receivedAt,
-        }).onDuplicateKeyUpdate({ set: { payload: structuredClone(page.data), statementMonth, receivedAt } });
+        }).onDuplicateKeyUpdate({ set: { statementMonth, receivedAt } });
       }
 
       await tx.delete(storageFees).where(and(eq(storageFees.tenantId, window.tenantId), eq(storageFees.storeId, window.storeId), gte(storageFees.month, range.from), lte(storageFees.month, range.to)));
