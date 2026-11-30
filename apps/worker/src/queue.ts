@@ -44,7 +44,12 @@ function syncResultSummary(result: unknown): unknown {
   if (Array.isArray(result)) return { success: result.length, total: result.length };
   if (!result || typeof result !== 'object') return result;
   const serialized = JSON.stringify(result);
-  if (serialized.length <= 200_000) return structuredClone(result);
+  // Sync Status only renders status/counts, not the full sync result. Keeping
+  // payloads up to 200KB let orders jobs (avg 31.7KB) store complete results
+  // across 12k+ rows — ~386MB of the sync_jobs table's 860MB. The raw response
+  // is already retained in raw_payloads, so anything above 2KB is summarized to
+  // its scalar fields plus a truncated marker.
+  if (serialized.length <= 2_000) return structuredClone(result);
   const record = result as Record<string, unknown>;
   return {
     ...Object.fromEntries(Object.entries(record).filter(([, value]) => !Array.isArray(value) && typeof value !== 'object')),
